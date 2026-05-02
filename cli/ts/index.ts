@@ -556,6 +556,39 @@ async function contestProblems(baseUrl: string, token: string, id: string): Prom
   }
 }
 
+// 新函数：列出所有域
+async function listDomains(baseUrl: string, token: string): Promise<void> {
+  const data = await apiRequest(baseUrl, '/rest-api/domains', 'GET', undefined, token);
+  console.log(`\nDomains (Total: ${data.total})`);
+  for (const d of data.items) {
+    console.log(`  [${d.id}] ${d.displayName || d.name}`);
+  }
+}
+
+// 新函数：列出特定域的题目
+async function listDomainProblems(baseUrl: string, token: string, domainId: string): Promise<void> {
+  const data = await apiRequest(baseUrl, `/rest-api/domains/${domainId}/problems?page=1&pageSize=20`, 'GET', undefined, token);
+  console.log(`\nProblems in Domain "${domainId}" (Total: ${data.total})`);
+  for (const p of data.items) {
+    const tags = (p.tag || []).join(', ');
+    console.log(`  [${p.pid}] ${p.title} (Difficulty: ${p.difficulty}, Tags: ${tags})`);
+  }
+}
+
+// 新函数：列出全域提交记录
+async function listAllSubmissions(baseUrl: string, token: string, domainId?: string): Promise<void> {
+  let url = '/rest-api/submissions/all?page=1&pageSize=20';
+  if (domainId) {
+    url += `&domainId=${domainId}`;
+  }
+  const data = await apiRequest(baseUrl, url, 'GET', undefined, token);
+  console.log(`\nAll Submissions (Total: ${data.total})`);
+  for (const s of data.items) {
+    const domainInfo = s.domainName ? `[${s.domainName}] ` : '';
+    console.log(`  ${domainInfo}[${s.id}] #${s.pid} - ${s.status} (${s.score}%)`);
+  }
+}
+
 function printHelp(): void {
   console.log(`HydroOJ REST CLI (TypeScript)
 
@@ -587,6 +620,9 @@ Commands:
                           --json <json-string> | --file <path> | --stdin
   homework-create       POST JSON to /rest-api/homework; same --json | --file | --stdin
   training-create       POST JSON to /rest-api/trainings; same --json | --file | --stdin
+  domains               List all domains
+  domain-problems <domainId> List problems in a specific domain
+  status-all [domainId] List all submissions across all domains (optional domain filter)
 
 Help:
   help, -h, --help      Show this text
@@ -636,6 +672,9 @@ async function main() {
     'contest-create',
     'homework-create',
     'training-create',
+    'domains',
+    'domain-problems',
+    'status-all',
   ]);
   const apiBase = COMMANDS_NEEDING_BASE.has(cmd) ? requireBaseUrl(baseUrl) : '';
 
@@ -730,6 +769,16 @@ async function main() {
       console.log(JSON.stringify(out, null, 2));
       break;
     }
+    case 'domains':
+      await listDomains(apiBase, requireToken(token));
+      break;
+    case 'domain-problems':
+      if (!args[1]) { console.error('Usage: hydrooj-cli domain-problems <domainId>'); process.exit(1); }
+      await listDomainProblems(apiBase, requireToken(token), args[1]);
+      break;
+    case 'status-all':
+      await listAllSubmissions(apiBase, requireToken(token), args[1]);
+      break;
     default:
       console.error(`Unknown command: ${cmd}`);
       console.error('Run with help, -h, or --help for usage.');

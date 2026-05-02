@@ -127,6 +127,16 @@ Hydro stores both in the contest collection: documents with **`rule: "homework"`
 | GET | `/rest-api/contests/:id` | Bearer | Contest details |
 | GET | `/rest-api/contests/:id/problems` | Bearer | Contest problems |
 
+#### Domains
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| GET | `/rest-api/domains` | Bearer | List all domains |
+| GET | `/rest-api/domains/:domainId/problems?page=1&pageSize=20` | Bearer | List problems in a specific domain |
+| GET | `/rest-api/submissions/all?page=1&pageSize=20` | Bearer | List all submissions across all domains (supports optional `domainId` filter |
+
+The domain problems list also accepts optional filters: **`tag`**, **`difficulty`**, **`keyword`** (same query string).
+
 ### Using the token after login
 
 ```
@@ -273,6 +283,16 @@ Hydro 将二者存在同一套「比赛」文档中：字段 **`rule: "homework"
 | GET | `/rest-api/contests?page=1&pageSize=20` | Bearer | 比赛列表（`rule` ≠ `homework`） |
 | GET | `/rest-api/contests/:id` | Bearer | 比赛详情 |
 | GET | `/rest-api/contests/:id/problems` | Bearer | 比赛题目 |
+
+#### 域
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|------|------|------|------|
+| GET | `/rest-api/domains` | Bearer | 列出所有域 |
+| GET | `/rest-api/domains/:domainId/problems?page=1&pageSize=20` | Bearer | 列出特定域的题目 |
+| GET | `/rest-api/submissions/all?page=1&pageSize=20` | Bearer | 列出全域的提交记录（支持可选 `domainId` 筛选） |
+
+域题目列表也支持可选筛选参数：**`tag`**、**`difficulty`**、**`keyword`**（与分页参数在同一 query）。
 
 ### 登录后携带令牌
 
