@@ -191,6 +191,136 @@ async function findContest(domainId: string, id: string) {
 }
 
 export function registerRestApiRoutes(ctx: Context, jwtSecret: string) {
+    // 1. 查询全部域
+    ctx.Route('rest_domains_list', '/rest-api/domains', class extends Handler {
+        async get() {
+            const auth = await requireAuth.call(this, jwtSecret);
+            if (!auth) return;
+
+            // Hydro 的 domain 模型通常是全局访问
+            const domains = await (global as any).Hydro.model.domain.getMulti({}, {
+                _id: 1,
+                name: 1,
+                displayName: 1,
+                owner: 1,
+                gravatar: 1,
+            }).toArray();
+
+            this.response.body = {
+                items: domains.map(d => ({
+                    id: d._id,
+                    name: d.name,
+                    displayName: d.displayName,
+                    owner: d.owner,
+                })),
+                total: domains.length,
+            };
+        }
+    });
+
+    // 2. 查询特定域的题目列表
+    ctx.Route('rest_domain_problems_list', '/rest-api/domains/:domainId/problems', class extends Handler {
+        async get(args: { domainId: string }) {
+            const auth = await requireAuth.call(this, jwtSecret);
+            if (!auth) return;
+            if (!requirePerm.call(this, auth.udoc, 'PERM_VIEW_PROBLEM')) return;
+
+            const { page = '1', pageSize = '20', tag, difficulty, keyword } = this.request.query as any;
+            const query: any = {};
+            if (tag) query.tag = tag;
+            if (difficulty) query.difficulty = parseInt(difficulty);
+            if (keyword) {
+                query.$or = [
+                    { title: { $regex: keyword, $options: 'i' } },
+                    { pid: { $regex: keyword, $options: 'i' } },
+                ];
+            }
+            const skip = (parseInt(page) - 1) * parseInt(pageSize);
+            const limit = Math.min(parseInt(pageSize), 100);
+
+            const pdocs = await M().problem.getMulti(args.domainId, query)
+                .skip(skip).limit(limit).toArray();
+            const total = await M().problem.count(args.domainId, query);
+
+            this.response.body = {
+                items: pdocs.map(p => ({
+                    id: p.docId || p.pid,
+                    pid: p.pid,
+                    title: p.title,
+                    difficulty: p.difficulty,
+                    tag: p.tag || [],
+                    accepted: p.accepted || 0,
+                    submission: p.submission || 0,
+                })),
+                page: parseInt(page),
+                pageSize: limit,
+                total,
+                totalPages: Math.ceil(total / limit),
+            };
+        }
+    });
+
+    // 3. 查询全域提交记录（跨所有域）
+    ctx.Route('rest_all_submissions', '/rest-api/submissions/all', class extends Handler {
+        async get() {
+            const auth = await requireAuth.call(this, jwtSecret);
+            if (!auth) return;
+            if (!requirePerm.call(this, auth.udoc, 'PERM_VIEW_RECORD')) return;
+
+            const { page = '1', pageSize = '20', domainId } = this.request.query as any;
+            const skip = (parseInt(page) - 1) * parseInt(pageSize);
+            const limit = Math.min(parseInt(pageSize), 100);
+
+            // 获取所有域
+            const domains = await (global as any).Hydro.model.domain.getMulti({}, { _id: 1, name: 1 }).toArray();
+            let allSubmissions: any[] = [];
+            let total = 0;
+
+            for (const domain of domains) {
+                // 如果指定了 domainId，则只查询该域
+                if (domainId && domain._id !== domainId) continue;
+
+                try {
+                    const rdocs = await M().record.getMulti(domain._id, { uid: auth.uid })
+                        .sort({ _id: -1 }).skip(skip).limit(limit).toArray();
+                    const count = await M().record.count(domain._id, { uid: auth.uid });
+                    
+                    allSubmissions = allSubmissions.concat(rdocs.map(r => ({
+                        ...r,
+                        domainId: domain._id,
+                        domainName: domain.name,
+                    })));
+                    total += count;
+                } catch (e) {
+                    // 某个域查询失败，跳过
+                }
+            }
+
+            // 合并后重新排序和分页
+            allSubmissions.sort((a, b) => b._id.getTimestamp() - a._id.getTimestamp());
+            const paginated = allSubmissions.slice(0, limit);
+
+            this.response.body = {
+                items: paginated.map(r => ({
+                    id: r._id.toString(),
+                    pid: r.pid,
+                    status: r.status || 'unknown',
+                    score: r.score || 0,
+                    time: r.time || 0,
+                    memory: r.memory || 0,
+                    language: r.language || 'unknown',
+                    submitAt: r._id.getTimestamp(),
+                    domainId: r.domainId,
+                    domainName: r.domainName,
+                })),
+                page: parseInt(page),
+                pageSize: limit,
+                total,
+                totalPages: Math.ceil(total / limit),
+            };
+        }
+    });
+
     // Login
     ctx.Route('rest_login', '/rest-api/login', class extends Handler {
         async get() {
